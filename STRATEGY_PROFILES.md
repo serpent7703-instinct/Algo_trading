@@ -86,6 +86,41 @@ losers.
 **Risk it adds:** it is the profile most likely to fail the frequency floor, because it
 removes trades by design.
 
+## `sniper` - a wider target on a much tighter window
+
+**What it changes:** entries only 09:45-11:00, ADX 23, volume surge 2.3x, spread 2.5 bps,
+stops 1.2-1.8%, a 3.5R target, one slot.
+
+**Why it should clear charges:** 3.5R on a 1.5% stop is a 5% move, roughly Rs. 2,500 gross
+on Rs. 500 of risk, against ~Rs. 11 of cost. It asks the market for a much bigger move and
+accepts that most days it will not get one.
+
+**What it assumes:** the first ninety minutes hold the day's real trend, and a higher ADX
+and volume bar keeps only the days where that is true.
+
+**What would falsify it:** trades per month falling under the floor, or a win rate so low
+that even a 3.5R payoff cannot pay for the losses.
+
+**Risk it adds:** the highest variance of the six. Long runs with no trades are the design,
+not a fault.
+
+## `high_vol_only` - let volatility do the filtering
+
+**What it changes:** volatility floor 0.45% ATR/price, spread cap 2 bps, stops 1.0-1.5%,
+3R target, entries to 12:30, two slots.
+
+**Why it should clear charges:** a stock moving 0.45% of price per bar has room for a 3R
+target to sit well outside the round-trip cost, which is the failure mode in the base config.
+
+**What it assumes:** the cost problem is concentrated in the quiet names, so removing them
+raises net per trade without needing new entry logic.
+
+**What would falsify it:** net per trade improving while total net falls, which would mean
+the filter removed the wrong trades.
+
+**Risk it adds:** higher volatility also means wider slippage in practice, so the 0.05% per
+side assumption is more likely to be optimistic here than in the quieter profiles.
+
 ## Judging them
 
 One command runs every profile over the same out-of-sample window and prints them side by

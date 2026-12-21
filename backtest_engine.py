@@ -137,6 +137,8 @@ def run_backtest(
     benchmark_symbol: str = 'NSEI',
     quiet: bool = False,
     profile: str | None = None,
+    overrides: dict | None = None,
+    compound: bool = True,
 ):
     """
     risk_mode:
@@ -149,9 +151,16 @@ def run_backtest(
     data_dir is where <SYMBOL>.csv lives, so the harness can read the exported
     5-minute files under data/5m as well as the older scratch_data set. profile
     selects a strategy profile from config.yaml (see STRATEGY_PROFILES.md); None
-    uses whatever the config file itself selects.
+    uses whatever the config file itself selects. overrides is a dict deep-merged on
+    top of the profile, which is how the parameter sweep tries a configuration without
+    rewriting config.yaml.
     """
-    config = load_config(profile=profile)
+    config = load_config(profile=profile, overrides=overrides)
+    # Compounding is the default because it is what the live engine does: it sizes on the
+    # net balance every loop. compound=False reproduces the old fixed-base behaviour, where
+    # every trade is sized on the starting capital and the net rupees are simply summed.
+    # Both are reported side by side so nobody has to guess which one a number came from.
+    sizing_capital = starting_capital
     nifty_df = load_data(benchmark_symbol, data_dir)
     stock_dfs = {s: load_data(s, data_dir) for s in watchlist_symbols}
 
@@ -247,7 +256,7 @@ def run_backtest(
                 qty = _size_qty(
                     entry_price=entry_price,
                     per_share_risk=per_share_risk,
-                    current_capital=current_capital,
+                    current_capital=sizing_capital,
                     config=config,
                     risk_mode=risk_mode,
                     slots_free=max_positions - len(open_positions),
@@ -330,7 +339,13 @@ def run_backtest(
                     trades.append(trade_record)
                     session_trades.append(trade_record)
                     closed_syms.append(sym)
-                    current_capital += net_pnl
+                    if compound:
+                        current_capital += net_pnl
+                        sizing_capital = max(current_capital, 0.0)
+                    else:
+                        # Fixed base: the P&L accumulates in the equity curve but the next
+                        # trade is still sized on the starting capital.
+                        current_capital += net_pnl
                 else:
                     # Update trailing stop
                     if pos['side'] == Side.BUY:
@@ -469,7 +484,7 @@ def run_backtest(
                             qty = _size_qty(
                                 entry_price=entry_price,
                                 per_share_risk=per_share_risk,
-                                current_capital=current_capital,
+                                current_capital=sizing_capital,
                                 config=config,
                                 risk_mode=risk_mode,
                                 slots_free=max_positions - len(open_positions),
@@ -517,6 +532,7 @@ def run_backtest(
         'ending_capital': round(current_capital, 2),
         'total_net_pnl': round(current_capital - starting_capital, 2),
         'profit_pct': round(((current_capital - starting_capital) / starting_capital) * 100.0, 2),
+        'compound': compound,
     }
 
 if __name__ == '__main__':

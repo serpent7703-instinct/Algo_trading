@@ -5,7 +5,8 @@
 mode: "paper"  # "paper" or "live" — can also be overridden with CLI: --mode live
 
 # --- Strategy profile selector ---
-# One of "", "low_frequency", "size_per_trade", "cost_aware" (defined at the bottom of
+# One of "", "low_frequency", "size_per_trade", "cost_aware", "sniper", "high_vol_only"
+# (defined at the bottom of
 # this file). "" runs exactly what is written here. A profile is an overlay on top of
 # this config, applied by the loader, so switching strategy is a one-line edit here and
 # nothing in the code changes. Every profile keeps the risk gates in risk_management.
@@ -310,3 +311,45 @@ profiles:
     stops_and_targets:
       atr_stop_multiplier: 1.8
       target_r_multiple: 2.5
+
+  # A wider target on a much tighter entry window: the trade has to be worth several
+  # times its cost before it is taken, and only the first ninety minutes qualify.
+  sniper:
+    session_schedule:
+      entry_start_time: "09:45"
+      entry_cutoff_time: "11:00"
+    schedule:
+      entry_start: "09:45"
+      entry_cutoff: "11:00"
+    regime_filter:
+      min_adx: 23.0
+    signal_gates:
+      min_volume_surge_ratio: 2.30
+      max_spread_bps: 2.5
+      min_stop_distance_pct: 0.012
+      max_stop_distance_pct: 0.018
+      min_atr_pct: 0.0038
+    stops_and_targets:
+      atr_stop_multiplier: 2.2
+      target_r_multiple: 3.5
+    risk_management:
+      max_concurrent_positions: 1
+      max_combined_open_risk_pct: 2.00
+      daily_loss_limit_pct: 0.0300
+
+  # Volatility does the filtering: only names moving enough for a 3R target to sit well
+  # outside the round-trip cost, with stops that widen with the stock instead of being
+  # clamped to a tight band.
+  high_vol_only:
+    session_schedule:
+      entry_cutoff_time: "12:30"
+    schedule:
+      entry_cutoff: "12:30"
+    signal_gates:
+      min_atr_pct: 0.0045
+      max_spread_bps: 2.0
+      min_stop_distance_pct: 0.010
+      max_stop_distance_pct: 0.015
+    stops_and_targets:
+      atr_stop_multiplier: 2.0
+      target_r_multiple: 3.0

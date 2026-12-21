@@ -463,7 +463,11 @@ def available_profiles(config_path: Optional[str] = None) -> list[str]:
     return ["base", *sorted((raw.get("profiles") or {}).keys())]
 
 
-def load_config(config_path: Optional[str] = None, profile: Optional[str] = None) -> AppConfig:
+def load_config(
+    config_path: Optional[str] = None,
+    profile: Optional[str] = None,
+    overrides: Optional[dict] = None,
+) -> AppConfig:
     """Load application configuration from YAML file and environment.
 
     Args:
@@ -472,6 +476,9 @@ def load_config(config_path: Optional[str] = None, profile: Optional[str] = None
         profile: Optional strategy profile name to apply on top of the base config.
                  When omitted, the config file's own ``profile:`` key decides, so a
                  profile is selected by editing config.yaml, not by code.
+        overrides: Optional dict deep-merged last, after the profile. This is what a
+                 parameter sweep uses: the same merge rules, no file rewritten, and
+                 nothing on disk to clean up afterwards.
 
     Returns:
         Fully populated AppConfig instance.
@@ -498,6 +505,8 @@ def load_config(config_path: Optional[str] = None, profile: Optional[str] = None
     # The overlay map is a selector, not strategy state: never carry it into the
     # resolved dict, so nothing downstream can re-apply a profile twice.
     raw.pop("profiles", None)
+    if overrides:
+        raw = _deep_merge(raw, overrides)
 
     # Support both new 3-tier schema and baseline schema
     acc_raw = raw.get("account", {})
