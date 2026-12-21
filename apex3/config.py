@@ -330,6 +330,8 @@ class SecretsConfig:
 class AppConfig:
     """Complete application configuration."""
     mode: str = "paper"
+    # Which strategy profile was applied, empty for the base config.
+    profile: str = ""
     paper_starting_capital: float = 15_000.0
     exchange: str = "NSE"
     margin_segment: str = "equity"
@@ -437,12 +439,39 @@ def _parse_schedule(raw: dict, fallback_raw: Optional[dict] = None) -> ScheduleC
     )
 
 
-def load_config(config_path: Optional[str] = None) -> AppConfig:
+def _deep_merge(base: dict, overlay: dict) -> dict:
+    """Merge an overlay into a copy of base. Dicts merge, everything else replaces.
+
+    A profile replaces whole lists on purpose: a watchlist is a decision, not a set
+    of entries to append to, so ``core_watchlist`` in a profile is the whole list.
+    """
+    merged = dict(base)
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def available_profiles(config_path: Optional[str] = None) -> list[str]:
+    """Names of the strategy profiles defined in a config file, base profile first."""
+    if config_path is None:
+        config_path = str(Path(__file__).parent / "config.yaml")
+    with open(config_path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    return ["base", *sorted((raw.get("profiles") or {}).keys())]
+
+
+def load_config(config_path: Optional[str] = None, profile: Optional[str] = None) -> AppConfig:
     """Load application configuration from YAML file and environment.
 
     Args:
         config_path: Path to config.yaml. If None, uses the default
                      config.yaml in the apex3 package directory.
+        profile: Optional strategy profile name to apply on top of the base config.
+                 When omitted, the config file's own ``profile:`` key decides, so a
+                 profile is selected by editing config.yaml, not by code.
 
     Returns:
         Fully populated AppConfig instance.
@@ -452,6 +481,23 @@ def load_config(config_path: Optional[str] = None) -> AppConfig:
 
     with open(config_path, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
+
+    requested_profile = str(profile if profile is not None else raw.get("profile") or "").strip()
+    profiles = raw.get("profiles") or {}
+    if requested_profile and requested_profile.lower() not in ("base", ""):
+        if requested_profile not in profiles:
+            raise ValueError(
+                f"Unknown strategy profile {requested_profile!r}. "
+                f"Defined profiles: {', '.join(sorted(profiles)) or 'none'}"
+            )
+        overlay = profiles[requested_profile] or {}
+        raw = _deep_merge(raw, overlay)
+        raw["profile"] = requested_profile
+    else:
+        raw["profile"] = ""
+    # The overlay map is a selector, not strategy state: never carry it into the
+    # resolved dict, so nothing downstream can re-apply a profile twice.
+    raw.pop("profiles", None)
 
     # Support both new 3-tier schema and baseline schema
     acc_raw = raw.get("account", {})
@@ -762,4 +808,5 @@ def load_config(config_path: Optional[str] = None) -> AppConfig:
         ),
         secrets=_load_secrets(),
         raw_dict=raw,
+        profile=str(raw.get("profile", "") or ""),
     )

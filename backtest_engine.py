@@ -136,6 +136,7 @@ def run_backtest(
     starting_capital: float = 15000.0,
     benchmark_symbol: str = 'NSEI',
     quiet: bool = False,
+    profile: str | None = None,
 ):
     """
     risk_mode:
@@ -146,9 +147,11 @@ def run_backtest(
     start_date / end_date (datetime.date, optional) bound the sessions tested. Omit
     both for the historical default, the last 30 calendar days in the data set.
     data_dir is where <SYMBOL>.csv lives, so the harness can read the exported
-    5-minute files under data/5m as well as the older scratch_data set.
+    5-minute files under data/5m as well as the older scratch_data set. profile
+    selects a strategy profile from config.yaml (see STRATEGY_PROFILES.md); None
+    uses whatever the config file itself selects.
     """
-    config = load_config()
+    config = load_config(profile=profile)
     nifty_df = load_data(benchmark_symbol, data_dir)
     stock_dfs = {s: load_data(s, data_dir) for s in watchlist_symbols}
 

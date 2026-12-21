@@ -86,3 +86,85 @@ def test_benchmark_frame_is_found_by_either_name(tmp_path):
 
     assert name == "NIFTY 50.csv"
     assert len(loaded) == 2
+
+
+def test_profile_result_math_and_frequency_floor():
+    module = _load_module()
+    result = module.ProfileResult(name="base", trades=10, net=1000.0, capital=25000.0, sessions=21, min_trades_per_month=4.0)
+
+    assert result.return_pct == pytest.approx(4.0)
+    assert result.trades_per_month == pytest.approx(10.0)
+    assert result.expectancy == pytest.approx(100.0)
+    assert result.meets_frequency_floor is True
+
+    quiet = module.ProfileResult(name="x", trades=2, net=800.0, capital=25000.0, sessions=126, min_trades_per_month=4.0)
+    assert quiet.meets_frequency_floor is False, "two trades in six months is not a result"
+
+
+def test_profile_names_resolves_all_none_and_unknown():
+    module = _load_module()
+
+    all_names = module._profile_names("all", None)
+    assert all_names[0] == ""
+    for name in ("low_frequency", "size_per_trade", "cost_aware"):
+        assert name in all_names
+
+    assert module._profile_names("none", None) == [""]
+    assert module._profile_names("base,cost_aware", None) == ["", "cost_aware"]
+    with pytest.raises(SystemExit):
+        module._profile_names("not_a_profile", None)
+
+
+def _write_synthetic_data_dir(tmp_path, sessions=25):
+    pandas = pytest.importorskip("pandas")
+    from datetime import datetime, timedelta, time as dtime
+
+    rows = []
+    day = datetime(2026, 9, 1)
+    written = 0
+    while written < sessions:
+        if day.weekday() < 5:
+            t = datetime.combine(day.date(), dtime(9, 15))
+            for _ in range(6):
+                stamp = t.strftime("%Y-%m-%d %H:%M:%S")
+                rows.append({"Datetime": stamp, "Open": 100.0, "High": 101.0, "Low": 99.0, "Close": 100.5, "Volume": 1000})
+                t += timedelta(minutes=5)
+            written += 1
+        day += timedelta(days=1)
+    frame = pandas.DataFrame(rows)
+    frame.to_csv(tmp_path / "NSEI.csv", index=False)
+    frame.to_csv(tmp_path / "TRENT.csv", index=False)
+
+
+def test_end_to_end_table_compares_profiles_against_fd(tmp_path, monkeypatch, capsys):
+    module = _load_module()
+    pytest.importorskip("pandas")
+    _write_synthetic_data_dir(tmp_path)
+
+    fake_trades = [
+        {"date": "2026-10-01", "net_pnl": 120.0, "gross_pnl": 130.0, "charges": {"total_charges": 10.0}},
+        {"date": "2026-10-02", "net_pnl": 80.0, "gross_pnl": 90.0, "charges": {"total_charges": 10.0}},
+    ]
+
+    def fake_run_backtest(*_args, **_kwargs):
+        return {"trades": fake_trades, "ending_capital": 25200.0}
+
+    monkeypatch.setattr("backtest_engine.run_backtest", fake_run_backtest)
+    out_path = tmp_path / "rank.json"
+
+    exit_code = module.main(
+        ["--data-dir", str(tmp_path), "--profiles", "base,cost_aware", "--capital", "25000", "--out", str(out_path)]
+    )
+
+    printed = capsys.readouterr().out
+    assert exit_code == 0
+    assert "Strategy profiles over the same window" in printed
+    assert "base" in printed and "cost_aware" in printed
+    assert "below FD" in printed or "beats FD" in printed
+    assert out_path.exists()
+    import json
+
+    payload = json.loads(out_path.read_text())
+    assert [p["name"] for p in payload["profiles"]] == ["base", "cost_aware"]
+    assert payload["profiles"][0]["net"] == pytest.approx(200.0)
+    assert payload["profiles"][0]["trades"] == 2

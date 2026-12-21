@@ -3,6 +3,13 @@
 
 # --- Operating Mode ---
 mode: "paper"  # "paper" or "live" — can also be overridden with CLI: --mode live
+
+# --- Strategy profile selector ---
+# One of "", "low_frequency", "size_per_trade", "cost_aware" (defined at the bottom of
+# this file). "" runs exactly what is written here. A profile is an overlay on top of
+# this config, applied by the loader, so switching strategy is a one-line edit here and
+# nothing in the code changes. Every profile keeps the risk gates in risk_management.
+profile: ""
 paper_starting_capital: 25000.00
 
 account:
@@ -223,3 +230,83 @@ journal:
   log_stop_changes: true
   log_warnings: true
   log_daily_summary: true
+
+# ---------------------------------------------------------------------------
+# Strategy profiles
+# ---------------------------------------------------------------------------
+# Why these exist: at the current configuration the gross edge per trade (~Rs. 3.24)
+# is smaller than the statutory charges plus slippage (~Rs. 7.62). That is not a
+# parameter to tune, it is a structural problem: the strategy trades a move that is
+# roughly the size of its own transaction costs. Each profile below attacks that from
+# a different direction, and each is judged by the same test - net rupees per trade
+# after charges and slippage, trades per month above benchmarks.min_trades_per_month,
+# and a return that beats FD over the same window.
+#
+# Run `python scripts/rank_universe_oos.py --profiles all` to compare them side by
+# side on the same out-of-sample window. See STRATEGY_PROFILES.md for the reasoning.
+profiles:
+  # Fewer, bigger, slower trades: the profit per trade has to be a multiple of the
+  # round-trip cost, so take fewer shots at larger targets and give each one room.
+  low_frequency:
+    radar:
+      enable_extended_radar: false
+      core_watchlist: ["TRENT", "BHARTIARTL", "AXISBANK", "HINDALCO", "RELIANCE", "HDFCBANK"]
+    session_schedule:
+      entry_start_time: "09:45"
+      entry_cutoff_time: "12:00"
+    schedule:
+      entry_start: "09:45"
+      entry_cutoff: "12:00"
+    regime_filter:
+      min_adx: 21.0                  # only established trends, not the 19-22 two-zone
+    signal_gates:
+      min_volume_surge_ratio: 2.00
+      max_spread_bps: 3.0
+      min_stop_distance_pct: 0.010   # wider stop = fewer, larger R per trade
+      max_stop_distance_pct: 0.016
+      min_atr_pct: 0.0030
+    stops_and_targets:
+      atr_stop_multiplier: 2.0
+      target_r_multiple: 3.0         # a win pays ~3x the stop, so one win covers many costs
+    risk_management:
+      max_concurrent_positions: 1    # at most one position: one decision at a time
+      max_combined_open_risk_pct: 2.00
+      daily_loss_limit_pct: 0.0300
+
+  # Same signal, fewer slots, bigger notional: the fixed Rs. 20 brokerage per order
+  # is a smaller fraction of a larger trade, and the edge per trade scales with size.
+  size_per_trade:
+    account:
+      safety_reserve_buffer_pct: 0.03
+    signal_gates:
+      min_stop_distance_pct: 0.008
+      max_stop_distance_pct: 0.012
+    stops_and_targets:
+      atr_stop_multiplier: 1.6
+      target_r_multiple: 2.5
+    risk_management:
+      max_concurrent_positions: 1    # one slot, 3% risk: ~Rs. 75k notional on a 1% stop
+      risk_per_trade_pct: 0.0300
+      max_combined_open_risk_pct: 3.00
+      daily_loss_limit_pct: 0.0300   # one full stop ends the day, by design
+
+  # Cut the trades whose move cannot pay for itself: a volatility floor and a tighter
+  # spread cap remove exactly the setups where 2R is smaller than cost plus a tick.
+  # No new indicator - it raises the existing gates and closes the lunch chop.
+  cost_aware:
+    session_schedule:
+      entry_start_time: "09:45"
+      entry_cutoff_time: "11:30"
+    schedule:
+      entry_start: "09:45"
+      entry_cutoff: "11:30"
+      midday_pause_start: "11:30"    # the existing midday-pause gate, now actually set
+      midday_pause_end: "13:00"
+    signal_gates:
+      min_atr_pct: 0.0035            # below this the 2R target is inside the cost
+      max_spread_bps: 2.5
+      min_stop_distance_pct: 0.009
+      max_stop_distance_pct: 0.014
+    stops_and_targets:
+      atr_stop_multiplier: 1.8
+      target_r_multiple: 2.5

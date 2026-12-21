@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
-"""Rank the radar universe on data it was not chosen on.
+"""Rank the radar universe, and every strategy profile, on data they were not chosen on.
 
 Usage (from the repository root, after exporting the 5-minute data):
 
-    python scripts/rank_universe_oos.py
-    python scripts/rank_universe_oos.py --train-end 2025-06-30
-    python scripts/rank_universe_oos.py --data-dir data/5m --out rank_oos.json
+    python scripts/rank_universe_oos.py                       # profiles table + base ranking
+    python scripts/rank_universe_oos.py --profiles all        # same, explicit
+    python scripts/rank_universe_oos.py --train-end 2025-06-30 --out rank_oos.json
+    python scripts/rank_universe_oos.py --profile cost_aware --profiles none
 
-Why this exists: the radar list in config.yaml was curated on older history. Any
-ranking measured on that same history is a memory test, not a forecast. This
-script splits the available data at a date, then runs the strategy on each symbol
-over the later window only, and reports what each symbol actually earned there
-net of brokerage, STT, exchange charges and slippage, with the number of trades
-behind it.
+Two reports in one run:
 
-It is deliberately blunt about thin samples. A symbol with four trades is not a
-"best stock", it is four trades; the sample-size column says so, and the ranking
-is a hypothesis to test forward, not a promise.
+1. A side-by-side comparison of the strategy profiles defined in `apex3/config.yaml`
+   (base, low_frequency, size_per_trade, cost_aware) over the same out-of-sample
+   window, each against the FD benchmark, with trades per month checked against
+   `benchmarks.min_trades_per_month`. That check matters: a profile that beats FD by
+   trading four times a year has not proven anything.
+2. A per-symbol ranking for one profile (default the base config), by net rupees per
+   trade after brokerage, STT, exchange charges and slippage, with the trade count
+   behind each number and whether the two halves of the window agree.
 
-Read-only: it reads CSVs and config, runs the same backtest engine the audits use,
-and prints or writes a report. It never talks to a broker.
+Why out of sample: the radar list in config.yaml was curated on older history, so a
+ranking measured on that history is a memory test. This splits the data at a date and
+judges only the later window.
+
+Read-only: it reads CSVs and config and runs the same backtest engine the audits use.
+It never talks to a broker.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -38,6 +43,7 @@ DEFAULT_DATA_DIR = "data/5m"
 # number is noise with a decimal point.
 USABLE_TRADES = 30
 THIN_TRADES = 10
+TRADING_DAYS_PER_MONTH = 21.0
 
 
 @dataclass
@@ -76,14 +82,34 @@ class SymbolResult:
 
 
 @dataclass
-class PortfolioResult:
+class ProfileResult:
+    name: str
     trades: int = 0
     gross: float = 0.0
     charges: float = 0.0
     net: float = 0.0
-    starting_capital: float = 0.0
-    ending_capital: float = 0.0
+    capital: float = 0.0
     sessions: int = 0
+    min_trades_per_month: float = 0.0
+    symbols: int = 0
+    error: str = ""
+
+    @property
+    def return_pct(self) -> float:
+        return (self.net / self.capital) * 100.0 if self.capital else 0.0
+
+    @property
+    def trades_per_month(self) -> float:
+        months = max(self.sessions / TRADING_DAYS_PER_MONTH, 1e-9)
+        return self.trades / months
+
+    @property
+    def expectancy(self) -> float:
+        return self.net / self.trades if self.trades else 0.0
+
+    @property
+    def meets_frequency_floor(self) -> bool:
+        return self.trades_per_month >= self.min_trades_per_month
 
 
 def _load_benchmark_frame(data_dir: Path, benchmark_symbol: str):
@@ -116,9 +142,76 @@ def _expectancy(trades: list[dict]) -> Optional[float]:
     return sum(float(t.get("net_pnl", 0.0)) for t in trades) / len(trades)
 
 
+def _profile_names(requested: str, config_path: Optional[str]) -> list[str]:
+    """Resolve a --profiles value to config profile names ("" is the base config)."""
+    from apex3.config import available_profiles
+
+    available = available_profiles(config_path)
+    if requested.strip().lower() in ("", "none"):
+        return [""]
+    if requested.strip().lower() == "all":
+        return ["" if name == "base" else name for name in available]
+    wanted = [part.strip() for part in requested.split(",") if part.strip()]
+    unknown = [name for name in wanted if name not in available]
+    if unknown:
+        raise SystemExit(f"ERROR: unknown profile(s) {', '.join(unknown)}. Available: {', '.join(available)}")
+    return ["" if name == "base" else name for name in wanted]
+
+
+def _run_portfolio(
+    profile: str,
+    data_dir: Path,
+    oos_start: date,
+    oos_end: date,
+    capital: float,
+    args,
+    benchmark_stem: str,
+    sessions: int,
+) -> ProfileResult:
+    from apex3.config import load_config
+    from backtest_engine import run_backtest
+
+    config = load_config(profile=profile or None)
+    result = ProfileResult(
+        name=profile or "base",
+        capital=capital,
+        sessions=sessions,
+        min_trades_per_month=float(getattr(config.benchmarks, "min_trades_per_month", 4.0)),
+    )
+    universe = [s for s in config.watchlist.symbols if (data_dir / f"{s}.csv").exists()]
+    result.symbols = len(universe)
+    if not universe:
+        result.error = "no symbols with data"
+        return result
+    try:
+        run = run_backtest(
+            universe,
+            risk_mode=args.risk_mode,
+            entry_fill=args.entry_fill,
+            slippage_pct=args.slippage_pct,
+            start_date=oos_start,
+            end_date=oos_end,
+            data_dir=str(data_dir),
+            starting_capital=capital,
+            benchmark_symbol=benchmark_stem,
+            quiet=True,
+            profile=profile or None,
+        )
+    except Exception as exc:
+        result.error = f"{type(exc).__name__}: {exc}"
+        return result
+    result.trades, _, result.gross, result.charges, result.net = _trade_metrics(run.get("trades", []))
+    return result
+
+
+def _fd_return_pct(rate_pct: float, days: int) -> float:
+    return ((1.0 + rate_pct / 100.0) ** (days / 365.25) - 1.0) * 100.0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Out-of-sample ranking of the radar universe.")
+    parser = argparse.ArgumentParser(description="Out-of-sample ranking of the radar universe and the strategy profiles.")
     parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR, help=f"5-minute CSVs (default {DEFAULT_DATA_DIR})")
+    parser.add_argument("--config", default=None, help="config.yaml path (default: apex3/config.yaml)")
     parser.add_argument(
         "--train-frac",
         type=float,
@@ -131,23 +224,30 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--risk-mode", default="capital_allocated", choices=["capital_allocated", "strict_config", "one_pct_risk"])
     parser.add_argument("--entry-fill", default="next_open", choices=["next_open", "signal_close"])
     parser.add_argument("--slippage-pct", type=float, default=None, help="per-side slippage %%; default from config costs")
-    parser.add_argument("--out", default=None, help="write the ranking as JSON to this path")
+    parser.add_argument(
+        "--profiles",
+        default="all",
+        help="profiles to compare: 'all' (default), 'none', or a comma list such as 'base,cost_aware'",
+    )
+    parser.add_argument("--profile", default="", help="profile used for the per-symbol ranking (default: base)")
+    parser.add_argument("--out", default=None, help="write the report as JSON to this path")
     args = parser.parse_args(argv)
 
     from apex3.config import load_config
 
-    config = load_config()
+    base_config = load_config(args.config, profile=args.profile or None)
     data_dir = Path(args.data_dir)
     if not data_dir.exists():
         print(f"ERROR: {data_dir} does not exist. Run scripts/export_5m_data.py first.", file=sys.stderr)
         return 1
 
-    universe = list(getattr(config.watchlist, "symbols", []) or [])
-    benchmark = str(getattr(config.regime, "benchmark_symbol", "NIFTY 50"))
-    capital = float(args.capital if args.capital is not None else getattr(config, "paper_starting_capital", 15000.0))
-    fd_rate = float(getattr(config.benchmarks, "fd_rate_pct", 7.0))
+    universe = list(getattr(base_config.watchlist, "symbols", []) or [])
+    benchmark = str(getattr(base_config.regime, "benchmark_symbol", "NIFTY 50"))
+    capital = float(args.capital if args.capital is not None else getattr(base_config, "paper_starting_capital", 15000.0))
+    fd_rate = float(getattr(base_config.benchmarks, "fd_rate_pct", 7.0))
 
     benchmark_frame, benchmark_name = _load_benchmark_frame(data_dir, benchmark)
+    benchmark_stem = Path(benchmark_name).stem
     all_dates = sorted({d.date() for d in benchmark_frame["Datetime"]})
     if len(all_dates) < 20:
         print(f"ERROR: only {len(all_dates)} sessions in {benchmark_name}; not enough to split.", file=sys.stderr)
@@ -164,16 +264,56 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     oos_start, oos_end = oos_dates[0], oos_dates[-1]
     half_split = oos_dates[len(oos_dates) // 2]
+    window_days = max(1, (oos_end - oos_start).days)
+    fd_window_pct = _fd_return_pct(fd_rate, window_days)
 
-    print("Out-of-sample universe ranking")
+    print("Out-of-sample report")
     print(f"data: {data_dir} | benchmark: {benchmark_name} | capital: Rs. {capital:,.2f}")
     print(
         f"in-sample (where the radar was chosen): {all_dates[0]} to {train_end} "
         f"({sum(1 for d in all_dates if d <= train_end)} sessions)"
     )
-    print(f"out-of-sample (what this ranks): {oos_start} to {oos_end} ({len(oos_dates)} sessions)")
+    print(f"out-of-sample (what this measures): {oos_start} to {oos_end} ({len(oos_dates)} sessions)")
     print("")
 
+    profile_names = _profile_names(args.profiles, args.config)
+    profile_results: list[ProfileResult] = []
+    if profile_names != [""]:
+        print(f"Strategy profiles over the same window, against FD at {fd_rate:.1f}% ({fd_window_pct:+.2f}% over these {window_days} days):")
+        header = (
+            f"{'profile':<16}{'syms':>5}{'trades':>7}{'tr/mo':>7}{'gross':>10}{'charges':>9}"
+            f"{'net':>10}{'return%':>9}{'excess pp':>11}{'net/trade':>10}  verdict"
+        )
+        print(header)
+        print("-" * (len(header) + 12))
+        for name in profile_names:
+            result = _run_portfolio(name, data_dir, oos_start, oos_end, capital, args, benchmark_stem, len(oos_dates))
+            profile_results.append(result)
+            if result.error:
+                print(f"{result.name:<16}{result.symbols:>5}{'--':>7}  {result.error}")
+                continue
+            beats_fd = result.return_pct > fd_window_pct
+            verdict = []
+            verdict.append("beats FD" if beats_fd else "below FD")
+            verdict.append(
+                f"frequency OK ({result.trades_per_month:.1f}/mo)"
+                if result.meets_frequency_floor
+                else f"BELOW min {result.min_trades_per_month:.1f} trades/mo ({result.trades_per_month:.1f})"
+            )
+            print(
+                f"{result.name:<16}{result.symbols:>5}{result.trades:>7}{result.trades_per_month:>7.1f}"
+                f"{result.gross:>10,.0f}{result.charges:>9,.0f}{result.net:>10,.0f}{result.return_pct:>8.2f}%"
+                f"{result.return_pct - fd_window_pct:>10.2f}%{result.expectancy:>10,.0f}  {', '.join(verdict)}"
+            )
+        print("")
+        print(
+            "A profile has to clear three bars to be worth anything: net return above FD over the same window, "
+            f"at least {profile_results[0].min_trades_per_month:.1f} trades a month, and a positive net per trade. "
+            "One out of three is a reason to look closer, not a reason to deploy."
+        )
+        print("")
+
+    print(f"Per-symbol ranking for profile '{args.profile or 'base'}' (net rupees per trade, out-of-sample window only):")
     from backtest_engine import run_backtest
 
     results: list[SymbolResult] = []
@@ -192,8 +332,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 end_date=oos_end,
                 data_dir=str(data_dir),
                 starting_capital=capital,
-                benchmark_symbol=Path(benchmark_name).stem,
+                benchmark_symbol=benchmark_stem,
                 quiet=True,
+                profile=args.profile or None,
             )
         except Exception as exc:
             skipped.append(f"{symbol} ({type(exc).__name__})")
@@ -224,39 +365,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
 
     print("")
-    print("Portfolio over the same window (all symbols, one account, config slot and risk limits):")
-    portfolio = PortfolioResult(starting_capital=capital)
-    try:
-        combined = run_backtest(
-            [r.symbol for r in results],
-            risk_mode=args.risk_mode,
-            entry_fill=args.entry_fill,
-            slippage_pct=args.slippage_pct,
-            start_date=oos_start,
-            end_date=oos_end,
-            data_dir=str(data_dir),
-            starting_capital=capital,
-            benchmark_symbol=Path(benchmark_name).stem,
-            quiet=True,
-        )
-        portfolio.trades, _, portfolio.gross, portfolio.charges, portfolio.net = _trade_metrics(combined.get("trades", []))
-        portfolio.ending_capital = float(combined.get("ending_capital", capital))
-        portfolio.sessions = len(oos_dates)
-    except Exception as exc:
-        print(f"  portfolio run failed: {type(exc).__name__}: {exc}")
-        portfolio = None
-
-    if portfolio is not None:
-        days = max(1, (oos_end - oos_start).days)
-        return_pct = (portfolio.net / capital) * 100.0 if capital else 0.0
-        fd_pct = ((1.0 + fd_rate / 100.0) ** (days / 365.25) - 1.0) * 100.0
-        print(
-            f"  trades {portfolio.trades} | gross Rs. {portfolio.gross:,.0f} | charges Rs. {portfolio.charges:,.0f} | "
-            f"net Rs. {portfolio.net:,.0f} | return {return_pct:+.2f}% on Rs. {capital:,.0f}"
-        )
-        print(f"  FD over the same {days} days at {fd_rate:.1f}%: {fd_pct:+.2f}% | excess {return_pct - fd_pct:+.2f} pp")
-
-    print("")
     print("How to read this")
     print(
         f"- Ranking is by net rupees per trade inside the out-of-sample window only. "
@@ -273,14 +381,36 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.out:
         payload = {
-            "generated_for": str(data_dir),
+            "data_dir": str(data_dir),
             "in_sample": {"start": str(all_dates[0]), "end": str(train_end)},
             "out_of_sample": {"start": str(oos_start), "end": str(oos_end), "sessions": len(oos_dates)},
             "capital": capital,
+            "fd_rate_pct": fd_rate,
+            "fd_return_over_window_pct": round(fd_window_pct, 2),
             "costs": {
-                "slippage_per_side_pct": float(args.slippage_pct if args.slippage_pct is not None else config.costs.slippage_per_side_pct),
+                "slippage_per_side_pct": float(
+                    args.slippage_pct if args.slippage_pct is not None else base_config.costs.slippage_per_side_pct
+                ),
                 "entry_fill": args.entry_fill,
             },
+            "profiles": [
+                {
+                    "name": r.name,
+                    "symbols": r.symbols,
+                    "trades": r.trades,
+                    "trades_per_month": round(r.trades_per_month, 2),
+                    "gross": round(r.gross, 2),
+                    "charges": round(r.charges, 2),
+                    "net": round(r.net, 2),
+                    "return_pct": round(r.return_pct, 2),
+                    "excess_over_fd_pp": round(r.return_pct - fd_window_pct, 2),
+                    "expectancy_per_trade": round(r.expectancy, 2),
+                    "meets_min_trades_per_month": r.meets_frequency_floor,
+                    "error": r.error or None,
+                }
+                for r in profile_results
+            ],
+            "ranking_profile": args.profile or "base",
             "ranking": [
                 {
                     "rank": rank,
@@ -296,20 +426,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                 }
                 for rank, r in enumerate(results, start=1)
             ],
-            "portfolio": None
-            if portfolio is None
-            else {
-                "trades": portfolio.trades,
-                "gross": round(portfolio.gross, 2),
-                "charges": round(portfolio.charges, 2),
-                "net": round(portfolio.net, 2),
-                "starting_capital": portfolio.starting_capital,
-                "ending_capital": round(portfolio.ending_capital, 2),
-            },
             "skipped": skipped,
         }
         Path(args.out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        print(f"- Ranking written to {args.out}")
+        print(f"- Report written to {args.out}")
 
     return 0
 
