@@ -231,6 +231,12 @@ slippage. Each row carries its trade count and a sample label: under 10 trades i
 noise looks like. A portfolio line puts the whole universe over the same window against FD, and
 `--out rank_oos.json` writes the ranking out for the record.
 
+With `--profiles all` the same run also compares every strategy profile in `config.yaml` side by side
+against FD, each with its trades per month checked against `benchmarks.min_trades_per_month`, so a
+profile that beats FD by trading four times a year cannot pass as a result. The profiles and the
+reasoning behind each are in `STRATEGY_PROFILES.md`; `profile:` in `config.yaml` selects one, and
+`""` runs the base configuration.
+
 ---
 
 ## 4. Strategy Rules & Deterministic Pipeline
