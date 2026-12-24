@@ -42,11 +42,12 @@ makes early entry look better than it is. The conservative assumption is the one
 
 | Company | Announced | Stage | Outcome | Record date | Checked |
 |---|---|---|---|---|---|
-| IndiGo Paints (INDIGOPNTS) | before 2026-12-21 | approved, record date pending postal ballot | open | - | 2026-12-23 |
-| NIIT Learning Systems (NIITMTS) | before 2026-12-21 | approved, record date pending postal ballot | open | - | 2026-12-23 |
-| Oricon Enterprises (ORICONENT) | before 2026-12-21 | approved, record date not announced | open | - | 2026-12-23 |
+| Vedanta Aluminium Metal (VAML) | 2026-12-22 | board approved, Rs 3,400 cr at Rs 425 | open | 2026-12-29 | 2026-12-24 |
+| IndiGo Paints (INDIGOPNTS) | 2026-12-04 | board approved, postal ballot notice 2026-12-08 | open | - | 2026-12-24 |
+| NIIT Learning Systems (NIITMTS) | 2026-12-11 | board approved, postal ballot pending | open | - | 2026-12-24 |
+| Oricon Enterprises (ORICONENT) | 2026-12-10 | shareholder vote open 2026-12-19 to 2027-01-17 | open | - | 2026-12-24 |
 
-Running tally: **0 completed, 0 withdrawn, 0 failed, 0 revised, 3 open.**
+Running tally: **0 completed, 0 withdrawn, 0 failed, 0 revised, 4 open.**
 
 ## What the answer changes
 
@@ -57,6 +58,14 @@ and the rule stays on the last cum day.
 
 Three events will not settle it. In six months this is a base rate rather than an assumption, which is the
 whole point of starting the count now rather than later.
+
+## Log
+
+- **2026-12-24.** Added Vedanta Aluminium (VAML), announced 22 Dec, record date 29 Dec - the first offer in
+  this test that is on track to complete, so it should become the first completed row. Filled in approval
+  stages for the other three: INDIGOPNTS postal ballot notice 8 Dec, NIITMTS board approval 11 Dec,
+  ORICONENT vote closing 17 Jan 2027. None withdrawn, none failed so far. No outcome can be recorded until
+  a record date passes.
 
 ## How to update
 
