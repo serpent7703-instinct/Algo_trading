@@ -61,6 +61,9 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-25.** No status change on any open row. VAML's letter of offer, which carries the small-shareholder
+  reservation, is still unpublished; one report puts the tender window at 1-7 Jan 2027, unconfirmed from a
+  filing. Nothing actionable on a market holiday.
 - **2026-12-24.** Added Vedanta Aluminium (VAML), announced 22 Dec, record date 29 Dec - the first offer in
   this test that is on track to complete, so it should become the first completed row. Filled in approval
   stages for the other three: INDIGOPNTS postal ballot notice 8 Dec, NIITMTS board approval 11 Dec,
