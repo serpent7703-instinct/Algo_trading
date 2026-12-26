@@ -61,6 +61,10 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-26.** Corrected something that matters for Monday: the letter of offer, which sets the
+  small-shareholder entitlement, is sent **after** the record date, so the acceptance ratio cannot be known
+  before the buy. The decision on VAML rests on the premium (21.5% at the 24 Dec close of Rs 349.85) and the
+  historical acceptance distribution, not on a number we can look up. No status change on any row.
 - **2026-12-25.** No status change on any open row. VAML's letter of offer, which carries the small-shareholder
   reservation, is still unpublished; one report puts the tender window at 1-7 Jan 2027, unconfirmed from a
   filing. Nothing actionable on a market holiday.
