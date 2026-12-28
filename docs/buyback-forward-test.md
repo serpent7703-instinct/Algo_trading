@@ -61,6 +61,12 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-28, later.** VAML withdrawn as a trade, same day. Promoters hold 56.38% and are tendering, so
+  general-category acceptance is 1.96% against a 12.9% breakeven, and the small category needs participation
+  below 21% against a 44 crore small float. The blended acceptance number I used in the morning was the
+  wrong instrument. Standing change: acceptance is computed per category from the reservation and that
+  category's float, and the promoter's intention is checked before the premium. VAML still counts as a row
+  here - it will complete or not on its own terms - but it is not a trade.
 - **2026-12-28.** VAML last cum day. Record date confirmed as 29 Dec, no revision, no withdrawal; the
   offer is on track to become the first completed row in this test. Final pre-buy numbers: Rs 348.05 at
   14:25, premium 22.1%, breakeven acceptance 12.9%. Reported to main for the user's decision; nothing
