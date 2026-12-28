@@ -61,6 +61,10 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-28.** VAML last cum day. Record date confirmed as 29 Dec, no revision, no withdrawal; the
+  offer is on track to become the first completed row in this test. Final pre-buy numbers: Rs 348.05 at
+  14:25, premium 22.1%, breakeven acceptance 12.9%. Reported to main for the user's decision; nothing
+  placed by me.
 - **2026-12-26.** Corrected something that matters for Monday: the letter of offer, which sets the
   small-shareholder entitlement, is sent **after** the record date, so the acceptance ratio cannot be known
   before the buy. The decision on VAML rests on the premium (21.5% at the 24 Dec close of Rs 349.85) and the
