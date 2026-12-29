@@ -61,6 +61,12 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-29.** VAML record date. Last cum day close was Rs 348.20 (28 Dec); the stock is trading at
+  Rs 340.80 at 14:25 on the ex-date, about -2.1%, in line with the -3% median. At the general-category
+  acceptance of 1.96% that works out to roughly **-1.9% net** for anyone who took the trade I recommended
+  and then withdrew. The withdrawal was correct on the arithmetic. Acceptance ratio publishes later; the
+  row stays open until it does. No record dates yet for INDIGOPNTS or NIITMTS, ORICONENT's vote still runs
+  to 17 Jan, and no new tender offers appeared.
 - **2026-12-28, later.** VAML withdrawn as a trade, same day. Promoters hold 56.38% and are tendering, so
   general-category acceptance is 1.96% against a 12.9% breakeven, and the small category needs participation
   below 21% against a 44 crore small float. The blended acceptance number I used in the morning was the
