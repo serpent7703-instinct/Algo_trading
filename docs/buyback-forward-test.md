@@ -61,6 +61,12 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-30.** VAML ex-date close was Rs 340.65 on 29 Dec against a last cum day close of Rs 348.20, a
+  **-2.17%** ex-date move. At 1.96% general acceptance that is about **-2.0% net** for anyone who took the
+  trade before I withdrew it. Structure confirmed: the small quota is 15% of the buyback, 1.2 crore shares,
+  and the entitlement ratio comes with the letter of offer, so acceptance stays unknowable in advance.
+  Row stays open until the acceptance ratio publishes after the 1-7 Jan tender window. Nothing new on the
+  other three, and no new offers.
 - **2026-12-29.** VAML record date. Last cum day close was Rs 348.20 (28 Dec); the stock is trading at
   Rs 340.80 at 14:25 on the ex-date, about -2.1%, in line with the -3% median. At the general-category
   acceptance of 1.96% that works out to roughly **-1.9% net** for anyone who took the trade I recommended
