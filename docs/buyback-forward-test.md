@@ -45,9 +45,10 @@ makes early entry look better than it is. The conservative assumption is the one
 | Vedanta Aluminium Metal (VAML) | 2026-12-22 | board approved, Rs 3,400 cr at Rs 425 | open | 2026-12-29 | 2026-12-24 |
 | IndiGo Paints (INDIGOPNTS) | 2026-12-04 | board approved, postal ballot notice 2026-12-08 | open | - | 2026-12-24 |
 | NIIT Learning Systems (NIITMTS) | 2026-12-11 | board approved, postal ballot pending | open | - | 2026-12-24 |
+| Kama Holdings (KAMAHOLD) | 2026-11-20 | approved, record date 2027-01-01 | open | 2027-01-01 | 2026-12-31 |
 | Oricon Enterprises (ORICONENT) | 2026-12-10 | shareholder vote open 2026-12-19 to 2027-01-17 | open | - | 2026-12-24 |
 
-Running tally: **0 completed, 0 withdrawn, 0 failed, 0 revised, 4 open.**
+Running tally: **0 completed, 0 withdrawn, 0 failed, 0 revised, 5 open.**
 
 ## What the answer changes
 
@@ -61,6 +62,11 @@ whole point of starting the count now rather than later.
 
 ## Log
 
+- **2026-12-31.** New offer added: Kama Holdings, Rs 350 crore at Rs 2,500, record date 1 Jan 2027. Not a
+  trade: 6.9% premium needs 32.7% acceptance, promoters are tendering 2.41 crore shares (75% of equity) to
+  hold the public float above 25%, so general acceptance is about 4% and the small category lands at
+  10-20% even on full participation. Second offer in a row where the promoter tender decides it. No change
+  on the other four.
 - **2026-12-30.** VAML ex-date close was Rs 340.65 on 29 Dec against a last cum day close of Rs 348.20, a
   **-2.17%** ex-date move. At 1.96% general acceptance that is about **-2.0% net** for anyone who took the
   trade before I withdrew it. Structure confirmed: the small quota is 15% of the buyback, 1.2 crore shares,
